@@ -1,0 +1,17 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Kaiva Cloud",
+  "description": "Kaiva Cloud: a managed Postgres database for your app that your AI agent can set up with one command (npx @kaiva/cli cloud create), no account needed. Includes a Data API, sign-in (email, Google, GitHub), file storage and an MCP server for every database, so Claude, ChatGPT, Cursor and any other AI client can use your tables.",
+  "excludeFolders": [
+    ".github"
+  ],
+  "rules": [
+    "To create a Postgres database for an app, run: npx @kaiva/cli cloud create <name> --json. It writes the connection string to DATABASE_URL in .env. Never print the connection string or a key in a reply.",
+    "Not signed in, the database is made without an account for 72 hours with a claimUrl. Run the create only once then: each run without an account makes a new database. Signed in, the same name reuses the database.",
+    "Always give the user the claimUrl when there is one. Claiming moves the database into their workspace and changes its password, so they update DATABASE_URL in .env.",
+    "Without the CLI: POST https://api.kaiv.ai/api/cloud/v1/projects with JSON {\"name\": \"<name>\"} and no credentials.",
+    "For serverless platforms such as Vercel, Netlify and Cloudflare, use the pooled connection string.",
+    "For a database or API the user already has, use Kaiva Bridge (context7 library /ai-kaiva/bridge) instead.",
+    "In a cloud agent sandbox such as Codex cloud or Claude Code on the web, allow the domains api.kaiv.ai and registry.npmjs.org before running these commands."
+  ]
+}
