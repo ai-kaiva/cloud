@@ -8,6 +8,12 @@ its tables. Your AI agent can create one with one command, with no account.
 npx @kaiva/cli cloud create my-app
 ```
 
+To give your coding agent (Claude Code, Codex, Cursor and others) the setup steps, install the skill:
+
+```bash
+npx skills add ai-kaiva/cloud
+```
+
 | Each database comes with | What it is |
 |---|---|
 | Postgres | A managed Postgres database. Your app connects with its connection string. |
