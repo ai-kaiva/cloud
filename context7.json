@@ -1,5 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
+  "url": "https://context7.com/ai-kaiva/cloud",
+  "public_key": "pk_bYxBAF18EtLPMqFrtCRfO",
   "projectTitle": "Kaiva Cloud",
   "description": "Kaiva Cloud: a managed Postgres database for your app that your AI agent can set up with one command (npx @kaiva/cli cloud create), no account needed. Includes a Data API, sign-in (email, Google, GitHub), file storage and an MCP server for every database, so Claude, ChatGPT, Cursor and any other AI client can use your tables.",
   "excludeFolders": [
