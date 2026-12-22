@@ -167,26 +167,56 @@ curl "https://api.kaiv.ai/api/cloud/v1/data/YOUR_DATABASE/todos?limit=5" \
 
 The key is safe in your app's code and in a web page: it does only what your table rules give "Anyone with the key".
 
+### The JavaScript client
+
+In JavaScript or TypeScript, use [@kaiva/cloud](https://www.npmjs.com/package/@kaiva/cloud), in the browser or on a
+server (Node 20 or later):
+
+```bash
+npm install @kaiva/cloud
+```
+
+```js
+import { createClient } from '@kaiva/cloud';
+
+const kaiva = createClient({
+  data: 'https://api.kaiv.ai/api/cloud/v1/data/YOUR_DATABASE',
+  key: 'YOUR_PUBLISHABLE_KEY',
+});
+```
+
+Every call returns `{ data, error }`. When something is refused, `error` has a code and a message that says what to do;
+nothing is thrown.
+
 ### Read rows
 
 ```js
-const TABLE = 'https://api.kaiv.ai/api/cloud/v1/data/YOUR_DATABASE/todos';
-const KEY = 'YOUR_PUBLISHABLE_KEY';
-
-const res = await fetch(`${TABLE}?select=id,task&done=eq.false&order=id.desc&limit=20`, {
-  headers: { apikey: KEY },
-});
-const { rows, more } = await res.json();
+const { data, error, more } = await kaiva
+  .from('todos')
+  .select('id,task')
+  .eq('done', false)
+  .order('id', { ascending: false })
+  .limit(20);
 ```
 
-A read returns `{ rows, more }`, where `more` says whether there are rows past this page. `select` chooses the
+The same request in any other language:
+
+```bash
+curl "https://api.kaiv.ai/api/cloud/v1/data/YOUR_DATABASE/todos?select=id,task&done=eq.false&order=id.desc&limit=20" \
+  -H "apikey: YOUR_PUBLISHABLE_KEY"
+```
+
+The address returns `{ rows, more }`, where `more` says whether there are rows past this page. `select` chooses the
 columns, `order` sorts (`order=created_at.desc`; add `nullsfirst` or `nullslast`; separate several with commas), and
 `limit` (up to 1,000 rows) and `offset` page through the rows.
 
 ### Filters
 
-Every other query parameter names a column. Its value is an operator, a dot and a value. When there are several
-filters, all of them must hold.
+In JavaScript each operator is a call with the column and the value, such as `.gte('created_at', '2026-01-01')` or
+`.in('id', [1, 2, 3])`; for `like` and `ilike`, `%` stands for any text.
+
+When you call the address yourself, every other query parameter names a column. Its value is an operator, a dot and a
+value. When there are several filters, all of them must hold.
 
 | Operator | Means | Example |
 |---|---|---|
@@ -206,18 +236,15 @@ filters, all of them must hold.
 | `DELETE` | Deletes the rows that match its filters; needs at least one filter |
 
 ```js
-const res = await fetch(TABLE, {
-  method: 'POST',
-  headers: {
-    apikey: KEY,
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({ task: 'Write the docs' }),
-});
-const { count, rows } = await res.json();
+const { data, error, count } = await kaiva
+  .from('todos')
+  .insert({ task: 'Write the docs' });
+
+await kaiva.from('todos').update({ done: true }).eq('id', 42);
+await kaiva.from('todos').delete().eq('id', 42);
 ```
 
-Writes return `{ count, rows }`. A change that would reach more than 1,000 rows is refused, and nothing is changed.
+The address returns `{ count, rows }`. A change that would reach more than 1,000 rows is refused, and nothing is changed.
 Errors return `{ error, message }`.
 
 ### Table rules
@@ -234,21 +261,20 @@ rule answers as if it did not exist.
 
 ### Signed-in users
 
-Send the user's access token from [sign-in](#sign-in-for-your-apps-users) as `Authorization: Bearer`, next to the
-publishable key:
+In JavaScript, give `createClient` the [sign-in](#sign-in-for-your-apps-users) address too:
 
 ```js
-// accessToken: the signed-in user's access token from sign-in
-const res = await fetch(`${TABLE}?id=eq.42`, {
-  method: 'PATCH',
-  headers: {
-    apikey: KEY,
-    Authorization: `Bearer ${accessToken}`,
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({ done: true }),
+const kaiva = createClient({
+  data: 'https://api.kaiv.ai/api/cloud/v1/data/YOUR_DATABASE',
+  key: 'YOUR_PUBLISHABLE_KEY',
+  auth: 'YOUR_SIGN_IN_ADDRESS',
 });
+
+// Once someone signs in, every request carries their token.
+await kaiva.from('todos').update({ done: true }).eq('id', 42);
 ```
+
+In any other language, send the user's access token as `Authorization: Bearer`, next to the publishable key.
 
 For "Each user's own rows", choose the table's owner column: a text or uuid column that holds the user's id.
 
@@ -282,7 +308,34 @@ to the database's sign-in address, shown on the Use from your app tab.
 
 ### Sign in with an email code
 
-Every code needs a quick check first:
+In JavaScript, with `npm install @kaiva/cloud`:
+
+```js
+import { createClient } from '@kaiva/cloud';
+
+const kaiva = createClient({
+  auth: 'YOUR_SIGN_IN_ADDRESS',
+});
+
+// 1. On your sign-in page. Every code first needs a quick check:
+//    send the person to checkUrl.
+const { error } = await kaiva.auth.signInWithEmail({
+  email,
+  redirectTo: 'YOUR_RETURN_ADDRESS',
+});
+if (error?.checkUrl) location.assign(error.checkUrl);
+
+// 2. On the page they come back to: this sends the six-digit code.
+const { data: sent } = await kaiva.auth.handleRedirect();
+
+// 3. Sign them in with the code. It expires in 10 minutes.
+const { data: signedIn } = await kaiva.auth.verifyEmail({
+  email: sent.email,
+  code,
+});
+```
+
+To make the calls yourself, in any language. Every code needs a quick check first:
 
 1. `POST /email/start` with `{ email }`. Without a check, it answers `428` with `human_check_required` and a
    `checkUrl`.
@@ -293,39 +346,17 @@ Every code needs a quick check first:
 4. `POST /email/verify` with `{ email, code }`. It answers with the access token, the refresh token and the user. A
    wrong code answers `401` with `invalid_code`.
 
+### Sign in with Google or GitHub
+
 ```js
-const AUTH = 'YOUR_SIGN_IN_ADDRESS';
-
-// 1. Send a six-digit code to the address the person typed.
-//    The first call answers 428 with checkUrl: send the person there.
-//    They come back with ?kaiva_check=, which you send once, with the same address.
-const params = new URLSearchParams(location.search);
-const human_check = params.get('kaiva_check') || undefined;
-const address = human_check
-  ? sessionStorage.getItem('kc_email')
-  : email;
-const started = await fetch(`${AUTH}/email/start`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email: address, human_check }),
-});
-if (started.status === 428) {
-  sessionStorage.setItem('kc_email', address);
-  const { checkUrl } = await started.json();
-  const check = new URL(checkUrl);
-  check.searchParams.set('return_to', 'YOUR_RETURN_ADDRESS');
-  location.href = check.href;
-}
-
-// 2. Sign them in with the code they received.
-const res = await fetch(`${AUTH}/email/verify`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email: address, code }),
+// 1. On your "Sign in with Google" button ('github' for GitHub).
+await kaiva.auth.signInWithOAuth({
+  provider: 'google',
+  redirectTo: 'YOUR_RETURN_ADDRESS',
 });
 
-// { access_token, refresh_token, expires_in, user }
-const session = await res.json();
+// 2. On the page they come back to: this signs them in.
+const { data, error } = await kaiva.auth.handleRedirect();
 ```
 
 ### Keep people signed in
@@ -333,28 +364,30 @@ const session = await res.json();
 The access token lasts 1 hour. The refresh token lasts 30 days and is replaced each time it is used: keep the new
 one, since the old one stops working.
 
+The JavaScript client does this for you:
+
 ```js
-const AUTH = 'YOUR_SIGN_IN_ADDRESS';
+// Who is signed in. The access token is renewed for you.
+const { data: me } = await kaiva.auth.getUser();
 
-// Who is signed in.
-const me = await fetch(`${AUTH}/user`, {
-  headers: { Authorization: `Bearer ${access_token}` },
-}).then((r) => r.json());
-
-// A new access token before the old one runs out, and at once when a call answers 401.
-const next = await fetch(`${AUTH}/token`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ grant_type: 'refresh_token', refresh_token }),
-}).then((r) => r.json());
-
-// Sign out on this device, or on every device with { scope: 'global' } and the access token.
-await fetch(`${AUTH}/signout`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ refresh_token }),
-});
+// Sign out on this device, or on every device with
+// { scope: 'global' }.
+await kaiva.auth.signOut();
 ```
+
+### Every sign-in call
+
+For any other language. Each call goes to the database's sign-in address:
+
+| Call | What it does |
+|---|---|
+| `POST /email/start { email, human_check }` | Sends a six-digit code, once the person has passed the check |
+| `POST /email/verify { email, code }` | Signs them in with the code |
+| `GET /oauth/google/start, /oauth/github/start` | Off to sign in: redirect_to, code_challenge and code_challenge_method=S256 in the query string |
+| `POST /token { grant_type: authorization_code, code, code_verifier }` | Exchanges the code Google or GitHub sign-in came back with |
+| `POST /token { grant_type: refresh_token, refresh_token }` | A new access token and refresh token |
+| `GET /user` | Who is signed in, from the access token |
+| `POST /signout { refresh_token }` | Signs out on this device |
 
 Send the access token to the Data API as `Authorization: Bearer`, next to the publishable key. The Users tab lists the
 people who have signed in; owners and admins can turn users off or delete them.
@@ -371,41 +404,39 @@ On the database's Files tab in the console, choose Create storage key. Keep it o
 
 ### Upload a file
 
-Ask for an upload link with the file's path and its exact size in bytes, then send the file to the link with `PUT`.
-The link works for 15 minutes and takes exactly that many bytes.
+On your server, with `npm install @kaiva/cloud`:
 
 ```js
 import fs from 'node:fs/promises';
+import { createClient } from '@kaiva/cloud';
 
-const API = 'https://api.kaiv.ai/api/cloud/v1/storage';
-const auth = { Authorization: `Bearer ${process.env.KAIVA_STORAGE_KEY}` };
-const file = await fs.readFile('avatar.jpg');
-
-// 1. Ask for an upload link for the file's exact size.
-const res = await fetch(`${API}/upload`, {
-  method: 'POST',
-  headers: { ...auth, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ path: 'photos/ada/avatar.jpg', size: file.length }),
+const kaiva = createClient({
+  filesKey: process.env.KAIVA_STORAGE_KEY,
 });
-const { url } = await res.json();
 
-// 2. Send the file straight to storage.
-await fetch(url, {
-  method: 'PUT',
-  headers: { 'Content-Type': 'application/octet-stream' },
-  body: file,
-});
+const photo = await fs.readFile('avatar.jpg');
+const { error } = await kaiva.files.upload('photos/ada/avatar.jpg', photo);
+```
+
+In any other language, ask for an upload link with the file's path and its exact size in bytes, then send the file to the link with `PUT`.
+The link works for 15 minutes and takes exactly that many bytes.
+
+```bash
+# 1. Ask for an upload link for the file's exact size
+curl -X POST https://api.kaiv.ai/api/cloud/v1/storage/upload \
+  -H "Authorization: Bearer $KAIVA_STORAGE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"path":"photos/ada/avatar.jpg","size":'"$(wc -c < avatar.jpg)"'}'
+
+# 2. Upload the file to the url it returned
+curl -X PUT -H "Content-Type: application/octet-stream" --upload-file avatar.jpg "<url>"
 ```
 
 ### Download a file
 
 ```js
-const res = await fetch(`${API}/download`, {
-  method: 'POST',
-  headers: { ...auth, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ path: 'photos/ada/avatar.jpg' }),
-});
-const { url } = await res.json();
+const { data, error } = await kaiva.files.downloadUrl('photos/ada/avatar.jpg');
+// data.url works for 15 minutes
 ```
 
 The link works for 15 minutes, and the file is served as a download.

@@ -11,6 +11,7 @@
     "To create a Postgres database for an app, run: npx @kaiva/cli cloud create <name> --json. It writes the connection string to DATABASE_URL in .env. Never print the connection string or a key in a reply.",
     "Not signed in, the database is made without an account for 72 hours with a claimUrl. Run the create only once then: each run without an account makes a new database. Signed in, the same name reuses the database.",
     "Always give the user the claimUrl when there is one. Claiming moves the database into their workspace and changes its password, so they update DATABASE_URL in .env.",
+    "In JavaScript or TypeScript app code, use the client: npm install @kaiva/cloud. createClient takes the Data API address, the publishable key and the sign-in address; every call returns { data, error }. The storage key (kcs_...) is for server code only.",
     "Without the CLI: POST https://api.kaiv.ai/api/cloud/v1/projects with JSON {\"name\": \"<name>\"} and no credentials.",
     "For serverless platforms such as Vercel, Netlify and Cloudflare, use the pooled connection string.",
     "For a database or API the user already has, use Kaiva Bridge (context7 library /ai-kaiva/bridge) instead.",

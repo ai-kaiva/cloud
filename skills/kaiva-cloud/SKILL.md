@@ -57,6 +57,28 @@ Do not send credentials when creating a backend: the request takes only a name.
 
 Create the tables from the project's code or migrations, with `DATABASE_URL`.
 
+Then write the app's code. In JavaScript or TypeScript, use the client, `npm install @kaiva/cloud`:
+
+```js
+import { createClient } from '@kaiva/cloud';
+
+const kaiva = createClient({
+  data: process.env.KAIVA_DATA_URL,        // console: Data API, the address
+  key: process.env.KAIVA_PUBLISHABLE_KEY,  // console: Data API, kcp_pub_... (safe in a page)
+  auth: process.env.KAIVA_AUTH_URL,        // console: Authentication, the sign-in address
+});
+
+const { data, error } = await kaiva.from('todos').select('*').eq('done', false).limit(20);
+```
+
+- In front-end code, give these names the framework's public prefix (`NEXT_PUBLIC_`, `VITE_`).
+- Every call returns `{ data, error }`; check `error`. `update` and `delete` need a filter.
+- Sign-in: `kaiva.auth`. Files: `kaiva.files`, in server code only, with `filesKey` (`kcs_...`, a
+  secret; never in a page). Every call is in `node_modules/@kaiva/cloud/README.md`: read it before
+  writing sign-in or file code.
+- Each table is closed to the Data API until the user opens it (console: Data API, Table rules).
+- Server code can also use `DATABASE_URL` with any Postgres driver.
+
 Done: the backend is complete and the app works. Tell the user, briefly:
 
 - the backend's name, and that its connection string is in `.env`;
